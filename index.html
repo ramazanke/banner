@@ -1,0 +1,108 @@
+<!doctype html>
+<html lang="tr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#202428">
+  <title>Uşak Kent Konseyi | Fotoğraf Banner</title>
+  <style>
+    :root{--ink:#252a2e;--muted:#687078;--red:#df272b;--paper:#fff;--line:#e7e8e9;--bg:#f3f4f4}
+    *{box-sizing:border-box}
+    body{margin:0;min-height:100vh;background:var(--bg);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",sans-serif}
+    .topbar{height:5px;background:linear-gradient(90deg,#343a37 0 67%,var(--red) 67%)}
+    main{width:min(960px,100%);margin:auto;padding:clamp(24px,5vw,56px) clamp(16px,4vw,32px) 48px}
+    header{display:flex;align-items:center;gap:16px;margin-bottom:28px}
+    .brand{width:58px;height:58px;object-fit:contain;object-position:left;background:#fff;border-radius:14px;padding:8px;box-shadow:0 6px 24px #252a2e12}
+    h1{font-size:clamp(22px,4vw,32px);letter-spacing:-.035em;margin:0 0 4px}
+    header p{margin:0;color:var(--muted);font-size:14px}
+    .card{background:var(--paper);border:1px solid #0000000b;border-radius:22px;padding:clamp(16px,3vw,28px);box-shadow:0 18px 50px #1c222710}
+    .drop{display:grid;place-items:center;text-align:center;min-height:190px;padding:26px;border:2px dashed #cfd2d3;border-radius:16px;cursor:pointer;transition:.2s;background:#fafafa}
+    .drop:hover,.drop.drag{border-color:var(--red);background:#fff7f7}
+    .drop input{position:absolute;opacity:0;width:1px;height:1px}
+    .icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#ffe9e9;color:var(--red);font-size:25px;margin-bottom:12px}
+    .drop strong{font-size:17px}.drop span{display:block;color:var(--muted);font-size:13px;margin-top:6px}
+    .preview{display:none;margin-top:20px}.preview.ready{display:block}
+    .canvas-wrap{overflow:hidden;border-radius:14px;background:#e9ebeb;box-shadow:inset 0 0 0 1px #00000010}
+    canvas{display:block;width:100%;height:auto}
+    .actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
+    button,.button{border:0;border-radius:12px;padding:14px 18px;font:700 15px inherit;cursor:pointer;text-align:center;text-decoration:none}
+    .primary{background:var(--red);color:#fff;box-shadow:0 8px 20px #df272b35}.secondary{background:#eef0f0;color:var(--ink)}
+    .note{text-align:center;color:var(--muted);font-size:12px;margin:16px 0 0}
+    @media(max-width:560px){main{padding-top:24px}header{margin-bottom:20px}.card{border-radius:18px}.actions{grid-template-columns:1fr}.drop{min-height:165px}}
+  </style>
+</head>
+<body>
+  <div class="topbar"></div>
+  <main>
+    <header>
+      <img class="brand" src="YATAY.png" alt="Uşak Kent Konseyi">
+      <div><h1>Fotoğraf Banner Aracı</h1><p>Fotoğrafını seç, kurumsal banner otomatik eklensin.</p></div>
+    </header>
+    <section class="card">
+      <label class="drop" id="dropZone">
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp">
+        <div>
+          <div class="icon">＋</div>
+          <strong>Fotoğraf seç veya buraya bırak</strong>
+          <span>JPG, PNG veya WEBP • Telefonda kamera da açılabilir</span>
+        </div>
+      </label>
+      <div class="preview" id="preview">
+        <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+        <div class="actions">
+          <button class="secondary" id="changeBtn" type="button">Başka fotoğraf seç</button>
+          <button class="primary" id="downloadBtn" type="button">Görseli indir</button>
+        </div>
+      </div>
+      <p class="note">Fotoğraflarınız hiçbir yere yüklenmez; işlem tamamen cihazınızda yapılır.</p>
+    </section>
+  </main>
+  <script>
+    const input=document.querySelector('#fileInput'), drop=document.querySelector('#dropZone');
+    const preview=document.querySelector('#preview'), canvas=document.querySelector('#canvas');
+    const ctx=canvas.getContext('2d'), banner=new Image();
+    banner.src='YATAY.png';
+    let outputName='kent-konseyi-fotograf.jpg';
+
+    function loadImage(file){
+      if(!file || !file.type.startsWith('image/')) return;
+      outputName=(file.name.replace(/\.[^.]+$/,'')||'fotograf')+'-banner.jpg';
+      const url=URL.createObjectURL(file), photo=new Image();
+      photo.onload=async()=>{ await draw(photo); URL.revokeObjectURL(url); };
+      photo.onerror=()=>{ URL.revokeObjectURL(url); alert('Bu fotoğraf açılamadı. Lütfen başka bir dosya deneyin.'); };
+      photo.src=url;
+    }
+
+    async function draw(photo){
+      if(!banner.complete || !banner.naturalWidth) await banner.decode();
+      const maxW=2400, ratio=Math.min(1,maxW/photo.naturalWidth);
+      const w=Math.round(photo.naturalWidth*ratio), h=Math.round(photo.naturalHeight*ratio);
+      const bannerH=Math.max(110,Math.round(w*.095));
+      canvas.width=w; canvas.height=h+bannerH;
+      ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
+      ctx.drawImage(photo,0,0,w,h);
+      const padX=Math.round(w*.055), padY=Math.round(bannerH*.12);
+      const availW=w-padX*2, availH=bannerH-padY*2;
+      const scale=Math.min(availW/banner.naturalWidth,availH/banner.naturalHeight);
+      const bw=banner.naturalWidth*scale, bh=banner.naturalHeight*scale;
+      ctx.drawImage(banner,(w-bw)/2,h+(bannerH-bh)/2,bw,bh);
+      preview.classList.add('ready'); drop.style.display='none';
+      preview.scrollIntoView({behavior:'smooth',block:'start'});
+    }
+
+    input.addEventListener('change',()=>loadImage(input.files[0]));
+    document.querySelector('#changeBtn').addEventListener('click',()=>{input.value='';input.click()});
+    document.querySelector('#downloadBtn').addEventListener('click',()=>{
+      canvas.toBlob(blob=>{
+        if(!blob) return;
+        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=outputName; a.click();
+        setTimeout(()=>URL.revokeObjectURL(a.href),1500);
+      },'image/jpeg',.94);
+    });
+    ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.add('drag')}));
+    ['dragleave','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.remove('drag')}));
+    drop.addEventListener('drop',e=>loadImage(e.dataTransfer.files[0]));
+    banner.onload=()=>{};
+  </script>
+</body>
+</html>
