@@ -22,13 +22,15 @@
     .icon{display:grid;place-items:center;width:48px;height:48px;border-radius:50%;background:#ffe9e9;color:var(--red);font-size:25px;margin-bottom:12px}
     .drop strong{font-size:17px}.drop span{display:block;color:var(--muted);font-size:13px;margin-top:6px}
     .preview{display:none;margin-top:20px}.preview.ready{display:block}
-    .canvas-wrap{overflow:hidden;border-radius:14px;background:#e9ebeb;box-shadow:inset 0 0 0 1px #00000010}
-    canvas{display:block;width:100%;height:auto}
+    .summary{display:flex;align-items:center;justify-content:space-between;gap:14px;margin-bottom:14px}.summary strong{font-size:16px}.summary span{display:block;color:var(--muted);font-size:13px;margin-top:3px}
+    .gallery{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px}
+    .result{overflow:hidden;border:1px solid var(--line);border-radius:14px;background:#fafafa}.result img{display:block;width:100%;height:auto;background:#e9ebeb}.result-info{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px}.result-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:12px;color:var(--muted)}
+    .small{flex:0 0 auto;padding:9px 12px;border-radius:9px;font-size:12px;background:#eef0f0;color:var(--ink)}
     .actions{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin-top:16px}
     button,.button{border:0;border-radius:12px;padding:14px 18px;font:700 15px inherit;cursor:pointer;text-align:center;text-decoration:none}
     .primary{background:var(--red);color:#fff;box-shadow:0 8px 20px #df272b35}.secondary{background:#eef0f0;color:var(--ink)}
     .note{text-align:center;color:var(--muted);font-size:12px;margin:16px 0 0}
-    @media(max-width:560px){main{padding-top:24px}header{margin-bottom:20px}.card{border-radius:18px}.actions{grid-template-columns:1fr}.drop{min-height:165px}}
+    @media(max-width:560px){main{padding-top:24px}header{margin-bottom:20px}.card{border-radius:18px}.actions,.gallery{grid-template-columns:1fr}.drop{min-height:165px}.summary{align-items:flex-start;flex-direction:column}}
   </style>
 </head>
 <body>
@@ -36,48 +38,59 @@
   <main>
     <header>
       <img class="brand" src="YATAY.png" alt="Uşak Kent Konseyi">
-      <div><h1>Fotoğraf Banner Aracı</h1><p>Fotoğrafını seç, kurumsal banner otomatik eklensin.</p></div>
+      <div><h1>Fotoğraf Banner Aracı</h1><p>Fotoğrafını seç, banner otomatik eklensin.</p></div>
     </header>
     <section class="card">
       <label class="drop" id="dropZone">
-        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp">
+        <input id="fileInput" type="file" accept="image/jpeg,image/png,image/webp" multiple>
         <div>
           <div class="icon">＋</div>
-          <strong>Fotoğraf seç veya buraya bırak</strong>
-          <span>JPG, PNG veya WEBP • Telefonda kamera da açılabilir</span>
+          <strong>Bir veya birden fazla fotoğraf seç</strong>
+          <span>JPG, PNG veya WEBP • Fotoğrafları topluca seçebilirsiniz</span>
         </div>
       </label>
       <div class="preview" id="preview">
-        <div class="canvas-wrap"><canvas id="canvas"></canvas></div>
+        <div class="summary"><div><strong id="resultTitle">Fotoğraflar hazır</strong><span>Her birini ayrı indirebilir veya hepsini birlikte indirebilirsiniz.</span></div></div>
+        <div class="gallery" id="gallery"></div>
         <div class="actions">
-          <button class="secondary" id="changeBtn" type="button">Başka fotoğraf seç</button>
-          <button class="primary" id="downloadBtn" type="button">Görseli indir</button>
+          <button class="secondary" id="changeBtn" type="button">Yeni fotoğraf seç</button>
+          <button class="primary" id="downloadAllBtn" type="button">Hepsini indir</button>
         </div>
       </div>
-      <p class="note">Fotoğraflarınız hiçbir yere yüklenmez; işlem tamamen cihazınızda yapılır.</p>
+      <p class="note">Tasarım Ramazan Kepener Tarafından Hazırlanmıştır</p>
     </section>
   </main>
   <script>
     const input=document.querySelector('#fileInput'), drop=document.querySelector('#dropZone');
-    const preview=document.querySelector('#preview'), canvas=document.querySelector('#canvas');
-    const ctx=canvas.getContext('2d'), banner=new Image();
+    const preview=document.querySelector('#preview'), gallery=document.querySelector('#gallery');
+    const banner=new Image();
     banner.src='YATAY.png';
-    let outputName='kent-konseyi-fotograf.jpg';
+    let results=[];
 
-    function loadImage(file){
-      if(!file || !file.type.startsWith('image/')) return;
-      outputName=(file.name.replace(/\.[^.]+$/,'')||'fotograf')+'-banner.jpg';
-      const url=URL.createObjectURL(file), photo=new Image();
-      photo.onload=async()=>{ await draw(photo); URL.revokeObjectURL(url); };
-      photo.onerror=()=>{ URL.revokeObjectURL(url); alert('Bu fotoğraf açılamadı. Lütfen başka bir dosya deneyin.'); };
-      photo.src=url;
+    async function loadImages(fileList){
+      const files=[...fileList].filter(file=>file.type.startsWith('image/'));
+      if(!files.length) return;
+      clearResults(); drop.style.display='none'; preview.classList.add('ready');
+      document.querySelector('#resultTitle').textContent='Fotoğraflar hazırlanıyor…';
+      for(const file of files){
+        try{ results.push(await makeResult(file)); renderResult(results.at(-1)); }
+        catch{ console.warn(file.name+' işlenemedi'); }
+      }
+      document.querySelector('#resultTitle').textContent=results.length+' fotoğraf hazır';
+      preview.scrollIntoView({behavior:'smooth',block:'start'});
     }
 
-    async function draw(photo){
+    function openPhoto(file){
+      return new Promise((resolve,reject)=>{const url=URL.createObjectURL(file),photo=new Image();photo.onload=()=>{URL.revokeObjectURL(url);resolve(photo)};photo.onerror=()=>{URL.revokeObjectURL(url);reject()};photo.src=url});
+    }
+
+    async function makeResult(file){
+      const photo=await openPhoto(file);
       if(!banner.complete || !banner.naturalWidth) await banner.decode();
       const maxW=2400, ratio=Math.min(1,maxW/photo.naturalWidth);
       const w=Math.round(photo.naturalWidth*ratio), h=Math.round(photo.naturalHeight*ratio);
       const bannerH=Math.max(110,Math.round(w*.095));
+      const canvas=document.createElement('canvas'),ctx=canvas.getContext('2d');
       canvas.width=w; canvas.height=h+bannerH;
       ctx.fillStyle='#fff'; ctx.fillRect(0,0,canvas.width,canvas.height);
       ctx.drawImage(photo,0,0,w,h);
@@ -86,23 +99,28 @@
       const scale=Math.min(availW/banner.naturalWidth,availH/banner.naturalHeight);
       const bw=banner.naturalWidth*scale, bh=banner.naturalHeight*scale;
       ctx.drawImage(banner,(w-bw)/2,h+(bannerH-bh)/2,bw,bh);
-      preview.classList.add('ready'); drop.style.display='none';
-      preview.scrollIntoView({behavior:'smooth',block:'start'});
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,'image/jpeg',.94));
+      return {blob,url:URL.createObjectURL(blob),name:(file.name.replace(/\.[^.]+$/,'')||'fotograf')+'-banner.jpg'};
     }
 
-    input.addEventListener('change',()=>loadImage(input.files[0]));
+    function renderResult(result){
+      const card=document.createElement('article');card.className='result';
+      const img=document.createElement('img');img.src=result.url;img.alt=result.name;
+      const info=document.createElement('div');info.className='result-info';
+      const name=document.createElement('span');name.className='result-name';name.textContent=result.name;
+      const button=document.createElement('button');button.className='small';button.textContent='İndir';button.onclick=()=>download(result);
+      info.append(name,button);card.append(img,info);gallery.append(card);
+    }
+
+    function download(result){const a=document.createElement('a');a.href=result.url;a.download=result.name;a.click()}
+    function clearResults(){results.forEach(x=>URL.revokeObjectURL(x.url));results=[];gallery.replaceChildren()}
+
+    input.addEventListener('change',()=>loadImages(input.files));
     document.querySelector('#changeBtn').addEventListener('click',()=>{input.value='';input.click()});
-    document.querySelector('#downloadBtn').addEventListener('click',()=>{
-      canvas.toBlob(blob=>{
-        if(!blob) return;
-        const a=document.createElement('a'); a.href=URL.createObjectURL(blob); a.download=outputName; a.click();
-        setTimeout(()=>URL.revokeObjectURL(a.href),1500);
-      },'image/jpeg',.94);
-    });
+    document.querySelector('#downloadAllBtn').addEventListener('click',()=>results.forEach((result,i)=>setTimeout(()=>download(result),i*250)));
     ['dragenter','dragover'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.add('drag')}));
     ['dragleave','drop'].forEach(e=>drop.addEventListener(e,x=>{x.preventDefault();drop.classList.remove('drag')}));
-    drop.addEventListener('drop',e=>loadImage(e.dataTransfer.files[0]));
-    banner.onload=()=>{};
+    drop.addEventListener('drop',e=>loadImages(e.dataTransfer.files));
   </script>
 </body>
 </html>
